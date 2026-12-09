@@ -1,4 +1,4 @@
-#if UNITY_6000_0_OR_NEWER
+#if UNITY_6000_0_OR_NEWER && MDI_SRP_CORE
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
