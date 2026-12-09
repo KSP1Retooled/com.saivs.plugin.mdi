@@ -1,0 +1,5 @@
+# npm pack reads this file instead of .gitignore.
+/.github/
+/NativePlugin~/build/
+/MDI_Test.gif
+/MDI_Test.gif.meta
