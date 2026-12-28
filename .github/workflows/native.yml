@@ -1,0 +1,57 @@
+name: Native plug-in
+
+# Whenever the native plug-in's source changes, build GfxPluginMDI.dll and commit it to the branch that changed. The
+# binaries for the other platforms are still built by hand with the scripts in NativePlugin~.
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'NativePlugin~/CMakeLists.txt'
+      - 'NativePlugin~/src/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces an older run, so the binary always comes from the newest source.
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build on Windows
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      # NativePlugin~/build holds a committed CMake cache from another machine, so build in a different folder. The
+      # build copies the DLL into Plugins/x86_64.
+      - name: Configure
+        run: cmake -S NativePlugin~ -B "$env:RUNNER_TEMP/build" -G "Visual Studio 17 2022" -A x64 -DMDI_DEBUG_LOG=OFF
+
+      - name: Build
+        run: cmake --build "$env:RUNNER_TEMP/build" --config Release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-windows
+          path: Plugins/x86_64/GfxPluginMDI.dll
+          if-no-files-found: error
+          retention-days: 7
+
+  commit:
+    name: Commit the binary
+    needs: build
+    if: github.ref_type == 'branch'
+    permissions:
+      contents: write
+    uses: KSP1Retooled/upm/.github/workflows/commit-binaries.yml@main
+    with:
+      artifacts: native-*
+      path: Plugins/x86_64
