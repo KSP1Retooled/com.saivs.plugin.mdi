@@ -23,6 +23,7 @@ CXX_FLAGS=(
 
 clang++ "${CXX_FLAGS[@]}" -c "$SRC/MultiDrawIndirect.cpp" -o MultiDrawIndirect.o
 clang++ "${CXX_FLAGS[@]}" -c "$SRC/MDIBackend_Vulkan.cpp"  -o MDIBackend_Vulkan.o
+clang++ "${CXX_FLAGS[@]}" -c "$SRC/MDIVulkanStateTracker.cpp" -o MDIVulkanStateTracker.o
 clang++ "${CXX_FLAGS[@]}" -c "$SRC/MDIBackend_GLES.cpp"    -o MDIBackend_GLES.o
 clang++ "${CXX_FLAGS[@]}" -fno-objc-arc -ObjC++ \
     -c "$SRC/MDIBackend_Metal.mm" -o MDIBackend_Metal.o
@@ -30,7 +31,7 @@ clang++ "${CXX_FLAGS[@]}" -fno-objc-arc -ObjC++ \
 clang++ -arch arm64 -arch x86_64 -mmacosx-version-min=10.13 -bundle -fvisibility=hidden \
     -framework Foundation -framework Metal \
     -o GfxPluginMDI \
-    MultiDrawIndirect.o MDIBackend_Vulkan.o MDIBackend_GLES.o MDIBackend_Metal.o
+    MultiDrawIndirect.o MDIBackend_Vulkan.o MDIVulkanStateTracker.o MDIBackend_GLES.o MDIBackend_Metal.o
 
 mkdir -p "$BUNDLE/Contents/MacOS"
 cp -f GfxPluginMDI "$BUNDLE/Contents/MacOS/GfxPluginMDI"
