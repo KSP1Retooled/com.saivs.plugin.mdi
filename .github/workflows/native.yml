@@ -1,0 +1,107 @@
+name: Native plug-in
+
+# Whenever the native plug-in's source changes, build it for Windows, Linux and macOS, and commit the binaries to the
+# branch that changed.
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'NativePlugin~/CMakeLists.txt'
+      - 'NativePlugin~/build_linux.sh'
+      - 'NativePlugin~/build_macos.sh'
+      - 'NativePlugin~/src/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces an older run, so the binaries always come from the newest source.
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+# Every build copies its binary into Plugins. Each job uploads its binaries under the same subfolders, so that the
+# commit job can merge them all into Plugins.
+jobs:
+  windows:
+    name: Build for Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      # NativePlugin~/build holds a committed CMake cache from another machine, so build in a different folder.
+      - name: Build
+        run: |
+          cmake -S NativePlugin~ -B "$RUNNER_TEMP/build" -G "Visual Studio 17 2022" -A x64
+          cmake --build "$RUNNER_TEMP/build" --config Release
+          mkdir -p out/x86_64
+          cp Plugins/x86_64/GfxPluginMDI.dll out/x86_64/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-windows
+          path: out
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    name: Build for Linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          bash NativePlugin~/build_linux.sh
+          mkdir -p out/x86_64
+          cp Plugins/x86_64/libGfxPluginMDI.so out/x86_64/
+
+      # Unity's Linux player needs glibc 2.34, so the plug-in must not need a newer one.
+      - name: Check the glibc version
+        run: |
+          newest=$(objdump -T out/x86_64/libGfxPluginMDI.so | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)
+          echo "The plug-in needs $newest."
+          [[ "$(printf '%s\n' "$newest" GLIBC_2.34 | sort -V | tail -n 1)" == GLIBC_2.34 ]]
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-linux
+          path: out
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: Build for macOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          bash NativePlugin~/build_macos.sh
+          mkdir -p out/macOS
+          cp -R Plugins/macOS/GfxPluginMDI.bundle out/macOS/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-macos
+          path: out
+          if-no-files-found: error
+          retention-days: 7
+
+  commit:
+    name: Commit the binaries
+    needs: [windows, linux, macos]
+    if: github.ref_type == 'branch'
+    permissions:
+      contents: write
+    uses: KSP1Retooled/upm/.github/workflows/commit-binaries.yml@main
+    with:
+      artifacts: native-*
+      path: Plugins
