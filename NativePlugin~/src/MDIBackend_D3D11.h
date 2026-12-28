@@ -21,7 +21,7 @@ private:
     bool TryInitNvAPI();
     void ShutdownNvAPI();
     void EnsureNvAPIInitialized();
-    void InstallDeviceHook();
+    bool InstallDeviceHook();
     void CreateInstanceIDBuffer();
 
     ID3D11Device*              _device      = nullptr;

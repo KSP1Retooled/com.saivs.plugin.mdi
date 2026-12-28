@@ -111,6 +111,7 @@ static size_t X64InsnLength(const uint8_t* code)
     return 0;
 }
 
+// Returns false and leaves both the target and hd untouched when the hook can't be installed.
 static bool InstallInlineHook(void* target, void* hook, InlineHookData& hd)
 {
     if (!target || !hook) return false;
@@ -137,8 +138,6 @@ static bool InstallInlineHook(void* target, void* hook, InlineHookData& hd)
         return false;
     }
 
-    hd.target    = target;
-    hd.patchSize = copySize;
     memcpy(hd.savedBytes, target, copySize);
 
     DebugLog("[MDI] InlineHook target %p copySize=%zu bytes: "
@@ -165,8 +164,21 @@ static bool InstallInlineHook(void* target, void* hook, InlineHookData& hd)
     auto returnAddr = reinterpret_cast<uintptr_t>(fn + copySize);
     memcpy(hd.trampoline + copySize + 6, &returnAddr, 8);
 
+    // The target isn't always in memory that Windows calls can unprotect. Under
+    // CrossOver's D3DMetal, the D3D functions are code in a macOS library, which
+    // stays read-only.
     DWORD oldProtect;
-    VirtualProtect(target, kJmpSize, PAGE_EXECUTE_READWRITE, &oldProtect);
+    if (!VirtualProtect(target, kJmpSize, PAGE_EXECUTE_READWRITE, &oldProtect))
+    {
+        DebugLog("[MDI] InlineHook: can't make %p writable (error %lu)\n", target, GetLastError());
+        VirtualFree(hd.trampoline, 0, MEM_RELEASE);
+        hd.trampoline = nullptr;
+        return false;
+    }
+
+    hd.target    = target;
+    hd.patchSize = copySize;
+
     fn[0] = 0x48; fn[1] = 0xB8;
     auto hookAddr = reinterpret_cast<uintptr_t>(hook);
     memcpy(fn + 2, &hookAddr, 8);

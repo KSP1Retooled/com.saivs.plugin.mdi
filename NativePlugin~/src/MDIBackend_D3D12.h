@@ -20,7 +20,7 @@ public:
     void ConfigureEvents(IUnityInterfaces* unityInterfaces, int baseEventID, int count);
 
 private:
-    void InstallDeviceHook();
+    bool InstallDeviceHook();
     void CreateInstanceIDBuffer();
 
     IUnityGraphicsD3D12v7* _d3d12       = nullptr;

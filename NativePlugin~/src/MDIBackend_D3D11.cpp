@@ -387,7 +387,15 @@ bool MDIBackend_D3D11::Initialize(IUnityInterfaces* unityInterfaces)
     // validation. Safety comes from the strict UINT32 / R32_UINT match in
     // VSInputHasTexcoord7 / HasTexcoord7_D3D11 — only our own
     // MDI_INSTANCE_ID_PARAMETER shaders are affected.
-    InstallDeviceHook();
+    //
+    // Without the hook, draws would read wrong instance IDs, so report MDI as
+    // unsupported and let the C# side use its fallback loop.
+    if (!InstallDeviceHook())
+    {
+        DebugLog("[MDI] D3D11 InputLayout hook failed, MDI is unsupported\n");
+        Shutdown();
+        return false;
+    }
     CreateInstanceIDBuffer();
 
     DebugLog("[MDI] D3D11 backend initialized (InputLayout hook + per-instance VB + NvAPI deferred)\n");
@@ -395,9 +403,9 @@ bool MDIBackend_D3D11::Initialize(IUnityInterfaces* unityInterfaces)
     return true;
 }
 
-void MDIBackend_D3D11::InstallDeviceHook()
+bool MDIBackend_D3D11::InstallDeviceHook()
 {
-    if (g_d3d11DeviceHooked || !_device) return;
+    if (g_d3d11DeviceHooked) return true;
 
     // ID3D11Device vtable[11] = CreateInputLayout
     void** vtable = *reinterpret_cast<void***>(_device);
@@ -411,8 +419,9 @@ void MDIBackend_D3D11::InstallDeviceHook()
         reinterpret_cast<void*>(&Hook_CreateInputLayout),
         g_hookInputLayout);
 
-    g_d3d11DeviceHooked = true;
+    g_d3d11DeviceHooked = hooked;
     DebugLog("[MDI] D3D11 InputLayout inline hook: %d\n", hooked);
+    return hooked;
 }
 
 void MDIBackend_D3D11::CreateInstanceIDBuffer()
