@@ -606,7 +606,15 @@ bool MDIBackend_D3D12::Initialize(IUnityInterfaces* unityInterfaces)
     // would fail D3D12 validation. Safety comes from the strict UINT32 /
     // R32_UINT match in VSInputHasTexcoord7 / HasTexcoord7 below — only our
     // own MDI_INSTANCE_ID_PARAMETER shaders are affected.
-    InstallDeviceHook();
+    //
+    // Without the hooks on PSO creation, draws would read wrong instance IDs, so
+    // report MDI as unsupported and let the C# side use its fallback loop.
+    if (!InstallDeviceHook())
+    {
+        DebugLog("[MDI] D3D12 PSO hooks failed, MDI is unsupported\n");
+        Shutdown();
+        return false;
+    }
     CreateInstanceIDBuffer();
 
     _initialized = true;
@@ -614,9 +622,9 @@ bool MDIBackend_D3D12::Initialize(IUnityInterfaces* unityInterfaces)
     return true;
 }
 
-void MDIBackend_D3D12::InstallDeviceHook()
+bool MDIBackend_D3D12::InstallDeviceHook()
 {
-    if (g_deviceHooked || !_device) return;
+    if (g_deviceHooked) return true;
 
     // Get function pointers from vtable (Unity caches these, so vtable
     // patching alone doesn't work — we need inline hooks on the actual code)
@@ -652,9 +660,14 @@ void MDIBackend_D3D12::InstallDeviceHook()
         reinterpret_cast<void*>(&Hook_CreatePipelineLibrary),
         g_hookPipelineLib);
 
+    // Set even when only some hooks are in place, so that Shutdown removes those.
     g_deviceHooked = true;
     DebugLog("[MDI] Inline hooks: legacy=%d, stream=%d, pipelineLib=%d\n",
              hookedLegacy, hookedStream, hookedPipelineLib);
+
+    // The CreatePipelineLibrary hook is optional: some Windows versions start that
+    // function with an instruction that X64InsnLength doesn't know.
+    return hookedLegacy && hookedStream;
 }
 
 void MDIBackend_D3D12::CreateInstanceIDBuffer()
